@@ -81,6 +81,7 @@ label.fld{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:
     <div id="notes"></div>
     <div class="card">
       <div class="status"><span class="dot" id="dot"></span><span id="stateTxt">Bereit</span></div>
+      <div class="hint" id="heard" hidden style="margin-top:6px"></div>
       <div class="live muted" id="live">Tippe auf den Knopf und sprich – oder schalte „Dauerhaft zuhören“ ein und sag „Hey Planer …“.</div>
     </div>
     <button class="mic" id="micBtn" aria-label="Sprechen">
@@ -176,7 +177,8 @@ function captured(){
   if(capFrom<0)return '';
   let t=txtOf(capFrom);
   const n=norm(t);const m=n.match(wakeRe());
-  if(m&&m.index<=12)t=t.slice(m.index+m[0].length);
+  if(m&&m.index<=40)t=t.slice(m.index+m[0].length);
+  else{const g=n.match(/(?:hey|hei|e|ei)plan+(?:er|a|ner)\b[\s,.!:\-]*/);if(g&&g.index<=40)t=t.slice(g.index+g[0].length);}
   return t.trim();
 }
 function flush(reason){
@@ -199,9 +201,10 @@ function armTimerFor(){
 function onResults(ev){
   results=[];for(let i=0;i<ev.results.length;i++)results.push({t:ev.results[i][0].transcript,f:ev.results[i].isFinal});
   if(mode==='once'){setLive(txtOf(0)||'Ich höre zu …',false);armTimerFor();return;}
+  const h=$('#heard');const raw=txtOf(consumed);h.hidden=!raw;h.textContent='Gehört: „'+raw.slice(-90)+'“';
   if(capFrom<0){
     if(armed){capFrom=consumed;capStarted=Date.now();}
-    else{for(let i=consumed;i<results.length;i++){if(wakeRe().test(norm(results[i].t))){capFrom=i;capStarted=Date.now();break;}}}
+    else{for(let i=consumed;i<results.length;i++){const n=norm(results.slice(Math.max(consumed,i-1),i+1).map(r=>r.t).join(' '));if(wakeRe().test(n)||/(?:hey|hei|e|ei)plan+(?:er|a|ner)\b/.test(n)){capFrom=Math.max(consumed,i-1);capStarted=Date.now();break;}}}
     if(capFrom<0)return;
   }
   const t=captured();
@@ -220,11 +223,13 @@ function startRec(m){
   r.onerror=ev=>{
     if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){$('#alwaysIn').checked=false;LS.set('ps.always',false);note('Das Mikrofon ist nicht erlaubt. In Safari: aA-Menü → Website-Einstellungen → Mikrofon erlauben. Bei Einstellungen → Safari → Mikrofon „Erlauben“ wählen.','err');}
     else if(ev.error==='audio-capture')note('Kein Mikrofon gefunden oder es wird gerade von einer anderen App genutzt.','err');
+    else if(ev.error!=='no-speech'&&ev.error!=='aborted')note('Spracherkennung meldet: '+ev.error,'warn');
   };
   r.onend=()=>{
     listening=false;rec=null;
     if(mode==='once'){clearTimeout(capTimer);const t=txtOf(0);mode=null;if(t.length>2&&capTimer!==null){setLive(t,false);send(t);}results=[];capTimer=null;draw();return;}
     if(capFrom>=0)flush('silent');
+    if(mode==='always'&&$('#alwaysIn').checked&&fails>=4){note('Das iPhone hat das Zuhören beendet. Tippe einmal auf den Bildschirm, dann hört die App wieder zu.','warn');document.addEventListener('click',function re(){document.removeEventListener('click',re,true);note('');fails=0;if(!listening)startRec('always');},true);draw();return;}
     if(mode==='always'&&$('#alwaysIn').checked){fails++;const wait=Math.min(8000,250*fails);clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if($('#alwaysIn').checked&&!listening)startRec('always');},wait);}
     draw();
   };

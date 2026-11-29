@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Planer Sprache</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planer">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F3F5F2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#F3F5F2;--surface:#fff;--line:#D9E0D8;--fg:#141A16;--muted:#5B675F;--accent:#1E7552;--accent-soft:#DCEEE3;--danger:#BC3626;--danger-soft:#F9E0DC;--warn:#9A6411;--warn-soft:#FBEFD6}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1210;--surface:#161C18;--line:#29332D;--fg:#E6ECE8;--muted:#94A199;--accent:#4FC48F;--accent-soft:#17342A;--danger:#F07464;--danger-soft:#3B1C18;--warn:#E6B453;--warn-soft:#342812}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;
+  padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#app{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-height:100%}
+h1{font-size:24px;margin:0}
+.top{display:flex;align-items:center;gap:10px}
+.top h1{flex:1}
+.icon-btn{border:0;background:transparent;color:var(--fg);width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:20px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
+.status{display:flex;align-items:center;gap:10px;font-weight:600}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}
+.dot.on{background:var(--accent);animation:pulse 1.6s ease-in-out infinite}
+.dot.hot{background:var(--danger);animation:pulse .8s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.hint{color:var(--muted);font-size:14px;margin:4px 0 0}
+.live{min-height:2.9em;font-size:20px;font-weight:600;margin-top:8px;overflow-wrap:anywhere}
+.live.muted{color:var(--muted);font-weight:500}
+.mic{align-self:center;width:132px;height:132px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:17px;font-weight:700;box-shadow:0 6px 24px rgba(20,30,24,.18);display:grid;place-items:center;gap:4px}
+.mic svg{width:44px;height:44px}
+.mic.on{background:var(--danger);animation:pulse 1.2s ease-in-out infinite}
+.row{display:flex;gap:8px;align-items:center}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
+.switch input{width:52px;height:30px;accent-color:var(--accent)}
+input[type=text],input[type=password]{width:100%;min-height:48px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:12px;padding:10px 12px;font-size:16px}
+.btn{border:0;border-radius:12px;min-height:48px;padding:0 18px;font-weight:600;font-size:16px;background:var(--accent-soft);color:var(--accent)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}
+.log{display:flex;flex-direction:column;gap:8px}
+.entry{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.entry .t{flex:1;overflow-wrap:anywhere}
+.entry .s{font-size:13px;font-weight:600;white-space:nowrap}
+.s.wait{color:var(--warn)} .s.ok{color:var(--accent)} .s.err{color:var(--danger)} .s.sent{color:var(--muted)}
+.note{border-radius:12px;padding:10px 12px;font-size:14px}
+.note.err{background:var(--danger-soft);color:var(--danger)}
+.note.warn{background:var(--warn-soft);color:var(--warn)}
+label.fld{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--muted)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top"><h1>Planer</h1><button class="icon-btn" id="gearBtn" aria-label="Einstellungen">&#9881;</button></div>
+
+  <section id="setup" class="card" hidden>
+    <h2 style="margin:0 0 6px;font-size:19px">Einrichtung</h2>
+    <p class="hint">Was du sagst, landet im Todoist-Projekt „Planer-Eingang“. Der Planer in der Küche holt es dort ab und trägt es ein.</p>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+      <label class="fld">Todoist-API-Token
+        <input type="password" id="tokenIn" autocomplete="off" placeholder="aus Todoist → Einstellungen → Integrationen → Entwickler">
+      </label>
+      <label class="fld">Projekt-ID „Planer-Eingang“
+        <input type="text" id="projIn" autocomplete="off" value="6j5xWmJRXX74gJCq">
+      </label>
+      <label class="fld">Weckwort
+        <input type="text" id="wakeIn" autocomplete="off" value="Planer">
+      </label>
+      <div class="row"><button class="btn primary" id="saveBtn" style="flex:1">Speichern und testen</button><button class="btn ghost" id="cancelBtn">Abbrechen</button></div>
+      <div id="setupMsg"></div>
+      <p class="hint">Der Token bleibt nur auf diesem Gerät gespeichert.</p>
+    </div>
+  </section>
+
+  <section id="main" style="display:flex;flex-direction:column;gap:14px">
+    <div id="notes"></div>
+    <div class="card">
+      <div class="status"><span class="dot" id="dot"></span><span id="stateTxt">Bereit</span></div>
+      <div class="live muted" id="live">Tippe auf den Knopf und sprich – oder schalte „Dauerhaft zuhören“ ein und sag „Hey Planer …“.</div>
+    </div>
+    <button class="mic" id="micBtn" aria-label="Sprechen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <span id="micLbl">Sprechen</span>
+    </button>
+    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <label class="switch"><span>Dauerhaft zuhören („Hey <span id="wakeLbl">Planer</span> …“)</span><input type="checkbox" id="alwaysIn"></label>
+      <label class="switch"><span>Bestätigung vorlesen</span><input type="checkbox" id="speakIn" checked></label>
+      <form class="row" id="typeForm"><input type="text" id="typeIn" placeholder="Oder hier tippen …" autocomplete="off" enterkeyhint="send"><button class="btn primary" type="submit">Senden</button></form>
+    </div>
+    <div>
+      <div class="hint" style="font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:12px;margin:0 4px 6px">Zuletzt</div>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+const API='https://api.todoist.com/api/v1/tasks';
+const cfg={token:LS.get('ps.token',''),proj:LS.get('ps.proj','6j5xWmJRXX74gJCq'),wake:LS.get('ps.wake','Planer')};
+let log=LS.get('ps.log',[]);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+
+/* ---------- Anzeige ---------- */
+function setState(txt,mode){$('#stateTxt').textContent=txt;const d=$('#dot');d.className='dot'+(mode?' '+mode:'');}
+function setLive(txt,muted){const l=$('#live');l.textContent=txt;l.classList.toggle('muted',!!muted);}
+function note(txt,kind){const n=$('#notes');n.replaceChildren();if(!txt)return;const d=document.createElement('div');d.className='note '+(kind||'warn');d.textContent=txt;n.append(d);}
+const ST={sent:'gesendet',wait:'wird eingetragen …',ok:'im Planer',err:'Fehler'};
+function drawLog(){
+  const box=$('#log');box.replaceChildren();
+  if(!log.length){const p=document.createElement('p');p.className='hint';p.textContent='Noch nichts gesendet.';box.append(p);return;}
+  log.slice(0,12).forEach(e=>{const row=document.createElement('div');row.className='entry';
+    const t=document.createElement('div');t.className='t';t.textContent=e.text;
+    const s=document.createElement('div');s.className='s '+e.st;s.textContent=e.st==='err'&&e.msg?e.msg:ST[e.st]||'';
+    const tm=document.createElement('div');tm.className='hint';tm.style.margin='2px 0 0';tm.textContent=new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit'}).format(e.at);
+    t.append(tm);row.append(t,s);box.append(row);});
+}
+function saveLog(){log=log.slice(0,30);LS.set('ps.log',log);drawLog();}
+
+/* ---------- Vorlesen ---------- */
+let unlocked=false;
+function unlockSpeech(){if(unlocked)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}catch(e){}}
+function say(t){if(!$('#speakIn').checked)return;try{const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';const v=speechSynthesis.getVoices().find(v=>/^de/i.test(v.lang||''));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
+
+/* ---------- An Todoist senden ---------- */
+async function send(text){
+  text=String(text||'').trim();if(!text)return;
+  if(!cfg.token){openSetup('Bitte zuerst den Todoist-Token eintragen.');return;}
+  const e={id:null,text,at:Date.now(),st:'sent'};log.unshift(e);saveLog();
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Authorization':'Bearer '+cfg.token,'Content-Type':'application/json'},body:JSON.stringify({content:text,project_id:cfg.proj})});
+    if(r.status===401||r.status===403){e.st='err';e.msg='Token ungültig';saveLog();openSetup('Der Todoist-Token wurde abgelehnt. Bitte neu eintragen.');return;}
+    if(!r.ok){e.st='err';e.msg='nicht gesendet ('+r.status+')';saveLog();say('Das hat nicht geklappt.');return;}
+    const j=await r.json().catch(()=>({}));e.id=j.id||null;e.st='wait';saveLog();say('Ist notiert.');
+  }catch(err){e.st='err';e.msg='keine Verbindung';saveLog();say('Keine Verbindung.');}
+}
+/* Prüfen, ob der Planer den Eintrag abgeholt (abgehakt) hat */
+async function checkPending(){
+  if(!cfg.token)return;
+  const pend=log.filter(e=>e.st==='wait'&&e.id&&Date.now()-e.at<36e5);
+  for(const e of pend){
+    try{const r=await fetch(API+'/'+encodeURIComponent(e.id),{headers:{'Authorization':'Bearer '+cfg.token}});
+      if(r.status===404){e.st='ok';continue;}
+      if(r.ok){const j=await r.json();if(j.checked||j.is_completed||j.completed_at)e.st='ok';}
+    }catch(err){}
+  }
+  if(pend.length)saveLog();
+}
+setInterval(checkPending,15000);
+
+/* ---------- Spracherkennung ---------- */
+let rec=null,listening=false,mode=null,armed=false,armTimer=null,restartTimer=null,fails=0,oneShotText='';
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+function wakeRe(){const w=norm(cfg.wake||'planer').trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(?:^|\\b)(?:hey|hei|hallo|okay|ok|he)?\\s*,?\\s*'+w+'\\b[\\s,.!:-]*','i');}
+function stripWake(raw){const n=norm(raw);const m=n.match(wakeRe());if(!m)return null;return raw.slice(m.index+m[0].length).trim();}
+
+function startRec(m){
+  if(!SR){note('Diese Ansicht erlaubt keine Spracherkennung. Öffne die Seite direkt in Safari (nicht in einer anderen App).','err');return false;}
+  stopRec(true);
+  mode=m;oneShotText='';
+  const r=new SR();rec=r;r.lang='de-DE';r.interimResults=true;r.continuous=(m==='always');r.maxAlternatives=1;
+  r.onstart=()=>{listening=true;fails=0;draw();};
+  r.onresult=ev=>{
+    let fin='',part='';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){const res=ev.results[i];if(res.isFinal)fin+=res[0].transcript;else part+=res[0].transcript;}
+    if(mode==='once'){if(fin)oneShotText=(oneShotText+' '+fin).trim();setLive((oneShotText+' '+part).trim()||'Ich höre zu …',false);return;}
+    /* Dauerhaft: auf Weckwort achten */
+    if(part&&armed)setLive(part,false);
+    if(!fin)return;
+    if(armed){clearTimeout(armTimer);armed=false;const t=fin.trim();setLive(t,false);send(t);draw();return;}
+    const rest=stripWake(fin);
+    if(rest===null)return;
+    if(rest.length>2){setLive(rest,false);send(rest);}
+    else{armed=true;setLive('Ja? Ich höre …',false);say('Ja?');clearTimeout(armTimer);armTimer=setTimeout(()=>{armed=false;draw();},8000);}
+    draw();
+  };
+  r.onerror=ev=>{
+    if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){$('#alwaysIn').checked=false;LS.set('ps.always',false);note('Das Mikrofon ist nicht erlaubt. In Safari: aA-Menü → Website-Einstellungen → Mikrofon erlauben. Bei Einstellungen → Safari → Mikrofon „Erlauben“ wählen.','err');}
+    else if(ev.error==='audio-capture')note('Kein Mikrofon gefunden oder es wird gerade von einer anderen App genutzt.','err');
+  };
+  r.onend=()=>{
+    listening=false;rec=null;
+    if(mode==='once'){const t=oneShotText.trim();mode=null;if(t){setLive(t,false);send(t);}else setLive('Nichts verstanden – noch einmal versuchen.',true);draw();return;}
+    if(mode==='always'&&$('#alwaysIn').checked){fails++;const wait=Math.min(10000,300*fails);clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if($('#alwaysIn').checked&&!listening)startRec('always');},wait);}
+    draw();
+  };
+  try{r.start();return true;}catch(e){note('Spracherkennung konnte nicht starten.','err');return false;}
+}
+function stopRec(silent){clearTimeout(restartTimer);if(rec){const r=rec;rec=null;mode=silent?mode:null;try{r.onend=null;r.abort();}catch(e){}}listening=false;if(!silent)draw();}
+
+function draw(){
+  const always=$('#alwaysIn').checked;const mic=$('#micBtn');
+  const onceOn=listening&&mode==='once';
+  mic.classList.toggle('on',onceOn);$('#micLbl').textContent=onceOn?'Fertig':'Sprechen';
+  if(onceOn)setState('Ich höre zu …','hot');
+  else if(armed)setState('Sag jetzt deinen Eintrag','hot');
+  else if(always&&listening)setState(`Hört zu – sag „Hey ${cfg.wake} …“`,'on');
+  else if(always)setState('Verbindet Mikrofon …','');
+  else setState('Bereit','');
+}
+
+/* ---------- Bildschirm wach halten ---------- */
+let wakeLock=null;
+async function keepAwake(){try{if('wakeLock' in navigator&&!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null;});}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){keepAwake();checkPending();if($('#alwaysIn').checked&&!listening)startRec('always');}});
+
+/* ---------- Einrichtung ---------- */
+function openSetup(msg){$('#tokenIn').value=cfg.token;$('#projIn').value=cfg.proj;$('#wakeIn').value=cfg.wake;$('#setup').hidden=false;$('#main').style.display='none';$('#setupMsg').replaceChildren();if(msg){const d=document.createElement('div');d.className='note warn';d.textContent=msg;$('#setupMsg').append(d);}}
+function closeSetup(){$('#setup').hidden=true;$('#main').style.display='flex';}
+$('#gearBtn').onclick=()=>openSetup();
+$('#cancelBtn').onclick=()=>{if(cfg.token)closeSetup();};
+$('#saveBtn').onclick=async()=>{
+  const tok=$('#tokenIn').value.trim().replace(/^Bearer\s+/i,'');const proj=$('#projIn').value.trim();const wake=$('#wakeIn').value.trim()||'Planer';
+  const msg=$('#setupMsg');msg.replaceChildren();const say2=(t,k)=>{const d=document.createElement('div');d.className='note '+k;d.textContent=t;msg.replaceChildren(d);};
+  if(!tok||!proj){say2('Bitte Token und Projekt-ID eintragen.','err');return;}
+  say2('Prüfe die Verbindung zu Todoist …','warn');
+  try{const r=await fetch('https://api.todoist.com/api/v1/projects/'+encodeURIComponent(proj),{headers:{'Authorization':'Bearer '+tok}});
+    if(r.status===401||r.status===403){say2('Der Token wurde abgelehnt. Bitte noch einmal kopieren.','err');return;}
+    if(r.status===404){say2('Das Projekt wurde nicht gefunden. Prüfe die Projekt-ID (Groß- und Kleinschreibung).','err');return;}
+    if(!r.ok){say2('Todoist antwortet gerade nicht ('+r.status+'). Gespeichert, bitte später testen.','warn');}
+  }catch(e){say2('Keine Verbindung zu Todoist. Gespeichert – bitte Internet prüfen.','warn');}
+  cfg.token=tok;cfg.proj=proj;cfg.wake=wake;LS.set('ps.token',tok);LS.set('ps.proj',proj);LS.set('ps.wake',wake);$('#wakeLbl').textContent=wake;
+  setTimeout(closeSetup,600);
+};
+
+/* ---------- Bedienung ---------- */
+$('#micBtn').onclick=()=>{
+  unlockSpeech();keepAwake();
+  if(listening&&mode==='once'){try{rec.stop();}catch(e){}return;}
+  if($('#alwaysIn').checked){ /* im Dauermodus: direkt auf Eintrag warten */
+    armed=true;setLive('Ja? Ich höre …',false);clearTimeout(armTimer);armTimer=setTimeout(()=>{armed=false;draw();},8000);if(!listening)startRec('always');draw();return;}
+  setLive('Ich höre zu …',false);startRec('once');
+};
+$('#alwaysIn').onchange=e=>{
+  unlockSpeech();keepAwake();LS.set('ps.always',e.target.checked);
+  if(e.target.checked){note('');startRec('always');}else{stopRec();setLive('Dauerhaftes Zuhören ist aus.',true);}
+  draw();
+};
+$('#speakIn').onchange=e=>LS.set('ps.speak',e.target.checked);
+$('#typeForm').onsubmit=ev=>{ev.preventDefault();unlockSpeech();const t=$('#typeIn').value.trim();if(!t)return;$('#typeIn').value='';$('#typeIn').blur();setLive(t,false);send(t);};
+
+/* ---------- Start ---------- */
+$('#speakIn').checked=LS.get('ps.speak',true);
+$('#wakeLbl').textContent=cfg.wake;
+drawLog();draw();checkPending();
+if(!SR)note('Spracherkennung ist hier nicht verfügbar. Öffne die Seite in Safari. Tippen geht trotzdem.','warn');
+if(!cfg.token)openSetup();
+else if(LS.get('ps.always',false)){ $('#alwaysIn').checked=true; note('Tippe einmal auf den Bildschirm, um das Zuhören zu starten.','warn'); document.addEventListener('click',function once(){document.removeEventListener('click',once,true);note('');unlockSpeech();keepAwake();startRec('always');draw();},true); }
+</script>
+</body>
+</html>

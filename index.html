@@ -155,45 +155,82 @@ async function checkPending(){
 }
 setInterval(checkPending,15000);
 
-/* ---------- Spracherkennung ---------- */
-let rec=null,listening=false,mode=null,armed=false,armTimer=null,restartTimer=null,fails=0,oneShotText='';
+/* ---------- Spracherkennung ----------
+   Das iPhone zerlegt Sprache bei jeder kurzen Pause in Stücke. Deshalb sammelt die App nach dem
+   Weckwort (oder nach dem Tippen auf den Knopf) ALLES, bis 1,8 s lang nichts Neues kommt, und sendet dann den ganzen Satz. */
+let rec=null,listening=false,mode=null,armed=false,restartTimer=null,fails=0;
+let results=[],consumed=0,capFrom=-1,capTimer=null,capStarted=0,saidJa=false;
+const PAUSE=1800,WAIT_AFTER_WAKE=6000,MAX_CAPTURE=25000;
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-function wakeRe(){const w=norm(cfg.wake||'planer').trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(?:^|\\b)(?:hey|hei|hallo|okay|ok|he)?\\s*,?\\s*'+w+'\\b[\\s,.!:-]*','i');}
-function stripWake(raw){const n=norm(raw);const m=n.match(wakeRe());if(!m)return null;return raw.slice(m.index+m[0].length).trim();}
-
+function wakeRe(){
+  const w=norm(cfg.wake||'planer').trim();
+  const esc=w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  /* „Planer“ wird oft als Planner, Plana, Blaner, Planet … erkannt */
+  const pre='\\b(?:hey|hei|hej|hallo|okay|ok|he|ey)\\s*,?\\s*';
+  /* ähnlich klingende Varianten nur zusammen mit „Hey/Okay“, damit „ich plane morgen“ nicht auslöst */
+  const fuzzy=w==='planer'?'|'+pre+'[pb]la+n+(?:er|a|e|et|ner|nner|ar)\\b':'';
+  return new RegExp('(?:(?:'+pre+')?\\b'+esc+'\\b'+fuzzy+')[\\s,.!:\\-]*','i');
+}
+const txtOf=(from)=>results.slice(from).map(r=>r.t).join(' ').replace(/\s+/g,' ').trim();
+function captured(){
+  if(capFrom<0)return '';
+  let t=txtOf(capFrom);
+  const n=norm(t);const m=n.match(wakeRe());
+  if(m&&m.index<=12)t=t.slice(m.index+m[0].length);
+  return t.trim();
+}
+function flush(reason){
+  clearTimeout(capTimer);
+  if(capFrom<0&&mode!=='once')return;
+  const t=mode==='once'?txtOf(0):captured();
+  consumed=results.length;capFrom=-1;armed=false;saidJa=false;
+  if(t.length>2){setLive(t,false);send(t);}
+  else if(reason!=='silent'){setLive('Nichts verstanden – noch einmal versuchen.',true);say('Ich habe nichts verstanden.');}
+  if(mode==='once'){capTimer=null;if(rec){try{rec.stop();}catch(e){}}}
+  draw();
+}
+function armTimerFor(){
+  clearTimeout(capTimer);
+  const t=mode==='once'?txtOf(0):captured();
+  const wait=t?PAUSE:WAIT_AFTER_WAKE;
+  if(Date.now()-capStarted>MAX_CAPTURE){flush();return;}
+  capTimer=setTimeout(()=>flush(),wait);
+}
+function onResults(ev){
+  results=[];for(let i=0;i<ev.results.length;i++)results.push({t:ev.results[i][0].transcript,f:ev.results[i].isFinal});
+  if(mode==='once'){setLive(txtOf(0)||'Ich höre zu …',false);armTimerFor();return;}
+  if(capFrom<0){
+    if(armed){capFrom=consumed;capStarted=Date.now();}
+    else{for(let i=consumed;i<results.length;i++){if(wakeRe().test(norm(results[i].t))){capFrom=i;capStarted=Date.now();break;}}}
+    if(capFrom<0)return;
+  }
+  const t=captured();
+  if(!t&&!saidJa){saidJa=true;say('Ja?');}
+  setLive(t||'Ja? Ich höre …',false);
+  armTimerFor();draw();
+}
 function startRec(m){
   if(!SR){note('Diese Ansicht erlaubt keine Spracherkennung. Öffne die Seite direkt in Safari (nicht in einer anderen App).','err');return false;}
   stopRec(true);
-  mode=m;oneShotText='';
-  const r=new SR();rec=r;r.lang='de-DE';r.interimResults=true;r.continuous=(m==='always');r.maxAlternatives=1;
+  mode=m;results=[];consumed=0;capFrom=-1;saidJa=false;clearTimeout(capTimer);
+  if(m==='once')capStarted=Date.now();
+  const r=new SR();rec=r;r.lang='de-DE';r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
   r.onstart=()=>{listening=true;fails=0;draw();};
-  r.onresult=ev=>{
-    let fin='',part='';
-    for(let i=ev.resultIndex;i<ev.results.length;i++){const res=ev.results[i];if(res.isFinal)fin+=res[0].transcript;else part+=res[0].transcript;}
-    if(mode==='once'){if(fin)oneShotText=(oneShotText+' '+fin).trim();setLive((oneShotText+' '+part).trim()||'Ich höre zu …',false);return;}
-    /* Dauerhaft: auf Weckwort achten */
-    if(part&&armed)setLive(part,false);
-    if(!fin)return;
-    if(armed){clearTimeout(armTimer);armed=false;const t=fin.trim();setLive(t,false);send(t);draw();return;}
-    const rest=stripWake(fin);
-    if(rest===null)return;
-    if(rest.length>2){setLive(rest,false);send(rest);}
-    else{armed=true;setLive('Ja? Ich höre …',false);say('Ja?');clearTimeout(armTimer);armTimer=setTimeout(()=>{armed=false;draw();},8000);}
-    draw();
-  };
+  r.onresult=onResults;
   r.onerror=ev=>{
     if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){$('#alwaysIn').checked=false;LS.set('ps.always',false);note('Das Mikrofon ist nicht erlaubt. In Safari: aA-Menü → Website-Einstellungen → Mikrofon erlauben. Bei Einstellungen → Safari → Mikrofon „Erlauben“ wählen.','err');}
     else if(ev.error==='audio-capture')note('Kein Mikrofon gefunden oder es wird gerade von einer anderen App genutzt.','err');
   };
   r.onend=()=>{
     listening=false;rec=null;
-    if(mode==='once'){const t=oneShotText.trim();mode=null;if(t){setLive(t,false);send(t);}else setLive('Nichts verstanden – noch einmal versuchen.',true);draw();return;}
-    if(mode==='always'&&$('#alwaysIn').checked){fails++;const wait=Math.min(10000,300*fails);clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if($('#alwaysIn').checked&&!listening)startRec('always');},wait);}
+    if(mode==='once'){clearTimeout(capTimer);const t=txtOf(0);mode=null;if(t.length>2&&capTimer!==null){setLive(t,false);send(t);}results=[];capTimer=null;draw();return;}
+    if(capFrom>=0)flush('silent');
+    if(mode==='always'&&$('#alwaysIn').checked){fails++;const wait=Math.min(8000,250*fails);clearTimeout(restartTimer);restartTimer=setTimeout(()=>{if($('#alwaysIn').checked&&!listening)startRec('always');},wait);}
     draw();
   };
   try{r.start();return true;}catch(e){note('Spracherkennung konnte nicht starten.','err');return false;}
 }
-function stopRec(silent){clearTimeout(restartTimer);if(rec){const r=rec;rec=null;mode=silent?mode:null;try{r.onend=null;r.abort();}catch(e){}}listening=false;if(!silent)draw();}
+function stopRec(silent){clearTimeout(restartTimer);clearTimeout(capTimer);if(rec){const r=rec;rec=null;if(!silent)mode=null;try{r.onend=null;r.abort();}catch(e){}}listening=false;if(!silent)draw();}
 
 function draw(){
   const always=$('#alwaysIn').checked;const mic=$('#micBtn');
@@ -233,9 +270,9 @@ $('#saveBtn').onclick=async()=>{
 /* ---------- Bedienung ---------- */
 $('#micBtn').onclick=()=>{
   unlockSpeech();keepAwake();
-  if(listening&&mode==='once'){try{rec.stop();}catch(e){}return;}
-  if($('#alwaysIn').checked){ /* im Dauermodus: direkt auf Eintrag warten */
-    armed=true;setLive('Ja? Ich höre …',false);clearTimeout(armTimer);armTimer=setTimeout(()=>{armed=false;draw();},8000);if(!listening)startRec('always');draw();return;}
+  if(listening&&mode==='once'){flush();return;}
+  if($('#alwaysIn').checked){ /* im Dauermodus: direkt aufnehmen, ohne Weckwort */
+    armed=true;saidJa=true;setLive('Ich höre …',false);if(!listening)startRec('always');else{capFrom=consumed=results.length;capStarted=Date.now();armTimerFor();}draw();return;}
   setLive('Ich höre zu …',false);startRec('once');
 };
 $('#alwaysIn').onchange=e=>{
